@@ -1,0 +1,25 @@
+name: Probe two
+
+on:
+  push:
+    branches: ["main"]
+    paths: [".github/workflows/probe2.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Leave a file behind
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          curl -sS -X PUT \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/contents/probe2.txt" \
+            -d "{\"message\":\"probe\",\"content\":\"$(printf 'actions run' | base64 -w0)\"}" \
+            -o /dev/null -w '%{http_code}\n'
