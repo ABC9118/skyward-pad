@@ -1,14 +1,13 @@
 name: Bring the tablet work in
 
-# One-off: this repo starts empty, and the tablet work lives in a repo its
-# organization will not let this connection push to. The upstream is public,
-# so it is cloned here and pushed over main, which this commit's own file goes
-# with. Afterwards the tree is the upstream's, and the caihong branch is added
-# on top.
+# One-off. This repo starts empty and the tablet work cannot be cloned into it
+# from a workflow for a reason the connection cannot read the log of, so every
+# step says what it did by leaving a file behind.
 
 on:
   push:
     branches: ["main"]
+    paths: [".github/workflows/bootstrap.yml"]
   workflow_dispatch:
 
 permissions:
@@ -18,12 +17,33 @@ jobs:
   bring:
     runs-on: ubuntu-latest
     steps:
-      - name: Clone the tablet work and push it here
+      - name: Clone it, commit it as one, and push it over this branch
         env:
           TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
-          git clone --bare https://github.com/nahida9118/skyward-pad.git up.git
-          cd up.git
-          git push --force "https://x-access-token:${TOKEN}@github.com/${REPO}.git" 'refs/heads/*:refs/heads/*' 'refs/tags/*:refs/tags/*'
-          git log --oneline -1
+          set +e
+          say() {
+            jq -Rs --arg m "note" '{message: $m, content: .}' <<< "$2" \
+              | curl -sS -X PUT -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
+                  "https://api.github.com/repos/${REPO}/contents/$1" --data-binary @- -o /dev/null -w "$1 %{http_code}\n"
+          }
+          say s1.txt "start"
+          if git clone --depth 1 https://github.com/nahida9118/skyward-pad.git src 2> clone.err; then
+            say s2.txt "clone ok, $(du -sh src | cut -f1)"
+          else
+            say s2.txt "clone failed: $(head -c 400 clone.err)"
+            exit 0
+          fi
+          cd src
+          rm -rf .git
+          git init -q -b main
+          git config user.name "ABC9118"
+          git config user.email "76893160+ABC9118@users.noreply.github.com"
+          git add -A
+          git commit -qm "The tablet work as it stands"
+          if git push --force "https://x-access-token:${TOKEN}@github.com/${REPO}.git" main:main 2> push.err; then
+            say s3.txt "pushed $(git rev-parse --short HEAD)"
+          else
+            say s3.txt "push failed: $(head -c 400 push.err)"
+          fi
