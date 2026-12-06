@@ -1,0 +1,29 @@
+name: Bring the tablet work in
+
+# One-off: this repo starts empty, and the tablet work lives in a repo its
+# organization will not let this connection push to. The upstream is public,
+# so it is cloned here and pushed over main, which this commit's own file goes
+# with. Afterwards the tree is the upstream's, and the caihong branch is added
+# on top.
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  bring:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clone the tablet work and push it here
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          git clone --bare https://github.com/nahida9118/skyward-pad.git up.git
+          cd up.git
+          git push --force "https://x-access-token:${TOKEN}@github.com/${REPO}.git" 'refs/heads/*:refs/heads/*' 'refs/tags/*:refs/tags/*'
+          git log --oneline -1
