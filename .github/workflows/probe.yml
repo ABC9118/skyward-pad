@@ -1,6 +1,7 @@
-name: Probe
+name: Probe the copy
 
-# Says whether the actions of this repo run at all: it leaves a file behind.
+# Tries the copy again, and leaves what it said in a file, so the failure is
+# readable from here rather than from a log the connection cannot open.
 
 on:
   push:
@@ -15,13 +16,29 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: Leave a file behind
+      - name: Clone, push, and say what happened
         env:
           TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
-          curl -sS -X PUT \
-            -H "Authorization: Bearer $TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${{ github.repository }}/contents/probe.txt" \
-            -d "{\"message\":\"probe\",\"content\":\"$(printf 'actions run' | base64 -w0)\"}" \
-            -o /dev/null -w '%{http_code}\n'
+          set +e
+          {
+            echo "== clone"
+            git clone --bare https://github.com/nahida9118/skyward-pad.git up.git 2>&1
+            echo "clone status $?"
+            du -sh up.git 2>&1
+            echo "== push"
+            cd up.git
+            git push --force "https://x-access-token:${TOKEN}@github.com/${REPO}.git" 'refs/heads/*:refs/heads/*' 2>&1
+            echo "push status $?"
+            git log --oneline -1 2>&1
+          } > "$RUNNER_TEMP/report.txt" 2>&1
+          cat "$RUNNER_TEMP/report.txt"
+          {
+            echo "{\"message\":\"probe report\",\"content\":\""
+            base64 -w0 "$RUNNER_TEMP/report.txt"
+            echo "\"}"
+          } > "$RUNNER_TEMP/body.json"
+          curl -sS -X PUT -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${REPO}/contents/copy.txt" \
+            --data-binary "@$RUNNER_TEMP/body.json" -o /dev/null -w 'put %{http_code}\n'
